@@ -171,4 +171,5 @@ Models/Trained/*
 CLAUDE.md
 *.png
 .claude*
+.vscode
 
