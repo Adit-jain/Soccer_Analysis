@@ -83,7 +83,7 @@ class HomographyTransformer:
         Returns:
             Tuple of (frame_reference_points, pitch_reference_points, filter_mask)
         """
-        if detected_keypoints.shape[0] == 0:
+        if detected_keypoints is None or detected_keypoints.shape[0] == 0:
             return None, None, None
         
         keypoints = detected_keypoints[0]  # Take first detection

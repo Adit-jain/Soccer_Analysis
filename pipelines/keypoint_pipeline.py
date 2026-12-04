@@ -124,7 +124,8 @@ class KeypointPipeline:
             if (i + 1) % 100 == 0:
                 print(f"Processed {i + 1}/{len(video_frames)} frames")
 
-        self.processing_pipeline.write_video_output(annotated_frames, output_path)
+        fps = self.processing_pipeline.get_video_fps(video_path)
+        self.processing_pipeline.write_video_output(annotated_frames, output_path, fps=fps)
         print(f"Keypoint detection complete! Output saved to: {output_path}")
 
     def detect_realtime(self, video_path: str):

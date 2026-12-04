@@ -7,7 +7,7 @@ import numpy as np
 import umap.umap_ as umap
 from sklearn.cluster import KMeans
 
-from .embeddings import EmbeddingExtractor
+from player_clustering.embeddings import EmbeddingExtractor
 
 
 class ClusteringManager:

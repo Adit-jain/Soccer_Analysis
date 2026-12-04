@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import cv2
 
 def read_video(vid_path, frame_count=300):
@@ -19,7 +21,6 @@ def read_video(vid_path, frame_count=300):
             break
 
     cap.release()
-    cv2.destroyAllWindows()
 
     return frames
 
@@ -27,15 +28,22 @@ def read_video(vid_path, frame_count=300):
 def write_video(frames, out_path, fps=30):
     """This function writes the frames to a video file"""
 
+    if len(frames) == 0:
+        raise ValueError(f"No frames to write to {out_path}")
+
+    # cv2.VideoWriter silently writes nothing if the folder is missing
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+
     height, width, _ = frames[0].shape
-    fourcc = cv2.VideoWriter_fourcc(*'XVID')
-    out = cv2.VideoWriter(out_path, fourcc, fps, (width, height))
+    fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+    out = cv2.VideoWriter(str(out_path), fourcc, fps, (width, height))
+    if not out.isOpened():
+        raise IOError(f"Could not open video writer for {out_path}")
 
     for frame in frames:
         out.write(frame)
 
     out.release()
-    cv2.destroyAllWindows()
 
 
 def show_image(image, title="Image"):

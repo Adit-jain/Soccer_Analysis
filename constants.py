@@ -16,8 +16,8 @@ For automatic model download, run:
     from huggingface_hub import hf_hub_download
     import os, shutil
     model_file = hf_hub_download(repo_id='Adit-jain/soccana', filename='best.pt')
-    os.makedirs('Models/Trained/yolov11_sahi_1280/First/weights', exist_ok=True)
-    shutil.copy(model_file, 'Models/Trained/yolov11_sahi_1280/First/weights/best.pt')
+    os.makedirs('Models/Trained/yolov11_sahi_1280/Model/weights', exist_ok=True)
+    shutil.copy(model_file, 'Models/Trained/yolov11_sahi_1280/Model/weights/best.pt')
     print('Model downloaded successfully!')
     "
 """

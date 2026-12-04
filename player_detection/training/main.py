@@ -13,8 +13,8 @@ from typing import Optional
 PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.append(str(PROJECT_DIR))
 
-from .config import create_custom_config
-from .trainer import YOLOTrainer
+from player_detection.training.config import create_custom_config
+from player_detection.training.trainer import YOLOTrainer
 
 
 def parse_args():

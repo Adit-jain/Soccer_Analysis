@@ -71,7 +71,8 @@ class EmbeddingExtractor:
         """
         data = []
         with torch.no_grad():
-            for batch in tqdm(image_batches, desc='extracting_embeddings'):
+            # Only show progress for multi-batch runs (training), not per-frame inference
+            for batch in tqdm(image_batches, desc='extracting_embeddings', disable=len(image_batches) <= 1):
                 inputs = self.processor(images=batch, return_tensors="pt").to(device)
                 outputs = self.model(**inputs)
                 embeddings = torch.mean(outputs.last_hidden_state, dim=1).cpu().numpy()

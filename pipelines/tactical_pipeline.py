@@ -108,79 +108,55 @@ class TacticalPipeline:
         
         return pitch_points if pitch_points is not None else np.array([]).reshape(0, 2)
     
-    def create_tactical_frame(self, player_points: np.ndarray, ball_points: np.ndarray, 
-                            referee_points: np.ndarray, team2_points: np.ndarray = None, 
-                            frame_size: Tuple[int, int] = (1050, 680)) -> np.ndarray:
+    def _pitch_to_image_coords(self, points: np.ndarray, scale: float, padding: int):
+        """Convert pitch coordinates (cm) to pixel coordinates on the draw_pitch image.
+
+        Skips points containing NaN. Uses the same scale/padding as draw_pitch so
+        positions line up with the drawn pitch lines.
+        """
+        if points is None:
+            return []
+        image_points = []
+        for point in points:
+            if not np.isnan(point).any():
+                image_points.append((int(point[0] * scale) + padding, int(point[1] * scale) + padding))
+        return image_points
+
+    def create_tactical_frame(self, player_points: np.ndarray, ball_points: np.ndarray,
+                            referee_points: np.ndarray, team2_points: np.ndarray = None,
+                            scale: float = 0.1, padding: int = 50) -> np.ndarray:
         """Create a tactical view frame showing positions on the pitch.
-        
+
         Args:
             player_points: Team 1 player positions in pitch coordinates (N, 2)
-            ball_points: Ball positions in pitch coordinates (N, 2) 
+            ball_points: Ball positions in pitch coordinates (N, 2)
             referee_points: Referee positions in pitch coordinates (N, 2)
             team2_points: Team 2 player positions in pitch coordinates (N, 2)
-            frame_size: Size of output tactical frame (width, height)
-            
+            scale: Pitch-cm to pixel scale (must match draw_pitch)
+            padding: Pixel padding around the pitch (must match draw_pitch)
+
         Returns:
             Tactical view frame as numpy array
         """
         # Create pitch visualization
-        pitch_frame = draw_pitch(self.pitch_config)
-        
-        # Draw team 1 player positions (class_id 0)
-        if len(player_points) > 0:
-            for point in player_points:
-                if not np.isnan(point).any():
-                    # Convert pitch coordinates to frame coordinates
-                    x_ratio = point[0] / 12000  # Pitch width is 12000 units
-                    y_ratio = point[1] / 7000   # Pitch height is 7000 units
-                    
-                    frame_x = int(x_ratio * frame_size[0])
-                    frame_y = int(y_ratio * frame_size[1])
-                    
-                    # Draw team 1 player as circle
-                    cv2.circle(pitch_frame, (frame_x, frame_y), 8, (128, 0, 128), -1)  # Purple for team 1
-        
-        # Draw team 2 player positions (class_id 1)
-        if team2_points is not None and len(team2_points) > 0:
-            for point in team2_points:
-                if not np.isnan(point).any():
-                    # Convert pitch coordinates to frame coordinates
-                    x_ratio = point[0] / 12000  # Pitch width is 12000 units
-                    y_ratio = point[1] / 7000   # Pitch height is 7000 units
-                    
-                    frame_x = int(x_ratio * frame_size[0])
-                    frame_y = int(y_ratio * frame_size[1])
-                    
-                    # Draw team 2 player as circle
-                    cv2.circle(pitch_frame, (frame_x, frame_y), 8, (0, 0, 255), -1)  # Red for team 2
-        
-        # Draw ball positions
-        if len(ball_points) > 0:
-            for point in ball_points:
-                if not np.isnan(point).any():
-                    x_ratio = point[0] / 12000
-                    y_ratio = point[1] / 7000
-                    
-                    frame_x = int(x_ratio * frame_size[0])
-                    frame_y = int(y_ratio * frame_size[1])
-                    
-                    # Draw ball as circle
-                    cv2.circle(pitch_frame, (frame_x, frame_y), 6, (255, 255, 255), -1)  # White for ball
-        
-        # Draw referee positions
-        if len(referee_points) > 0:
-            for point in referee_points:
-                if not np.isnan(point).any():
-                    x_ratio = point[0] / 12000
-                    y_ratio = point[1] / 7000
-                    
-                    frame_x = int(x_ratio * frame_size[0])
-                    frame_y = int(y_ratio * frame_size[1])
-                    
-                    # Draw referee as square
-                    cv2.rectangle(pitch_frame, (frame_x-6, frame_y-6), 
-                                (frame_x+6, frame_y+6), (0, 0, 0), -1)  # Black for referees
-        
+        pitch_frame = draw_pitch(self.pitch_config, scale=scale, padding=padding)
+
+        # Draw team 1 player positions (class_id 0) - purple
+        for x, y in self._pitch_to_image_coords(player_points, scale, padding):
+            cv2.circle(pitch_frame, (x, y), 8, (128, 0, 128), -1)
+
+        # Draw team 2 player positions (class_id 1) - red
+        for x, y in self._pitch_to_image_coords(team2_points, scale, padding):
+            cv2.circle(pitch_frame, (x, y), 8, (0, 0, 255), -1)
+
+        # Draw ball positions - white circle
+        for x, y in self._pitch_to_image_coords(ball_points, scale, padding):
+            cv2.circle(pitch_frame, (x, y), 6, (255, 255, 255), -1)
+
+        # Draw referee positions - black square
+        for x, y in self._pitch_to_image_coords(referee_points, scale, padding):
+            cv2.rectangle(pitch_frame, (x - 6, y - 6), (x + 6, y + 6), (0, 0, 0), -1)
+
         return pitch_frame
 
     def process_detections_for_tactical_analysis(self, player_detections, ball_detections, referee_detections, keypoints):
@@ -390,7 +366,8 @@ class TacticalPipeline:
                 print(f"Processed {i + 1}/{len(video_frames)} frames")
         
         print("Writing tactical analysis video...")
-        self.processing_pipeline.write_video_output(output_frames, output_path)
+        fps = self.processing_pipeline.get_video_fps(video_path)
+        self.processing_pipeline.write_video_output(output_frames, output_path, fps=fps)
         
         print(f"Tactical analysis complete! Output saved to: {output_path}")
         return all_metadata

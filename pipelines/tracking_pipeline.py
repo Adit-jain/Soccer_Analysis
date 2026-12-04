@@ -43,8 +43,12 @@ class TrackingPipeline:
         self.clustering_manager = None
         self.annotator_manager = None
         
-    def initialize_models(self):
-        """Initialize all models required for the pipeline."""
+    def initialize_models(self, enable_team_assignment: bool = True):
+        """Initialize all models required for the pipeline.
+
+        Args:
+            enable_team_assignment: Whether to load the clustering (SigLIP) models for team assignment
+        """
         print("Initializing tracking pipeline models...")
         model_init_time = time.time()
         
@@ -56,9 +60,12 @@ class TrackingPipeline:
         print("Initializing tracker...")
         self.tracker_manager = TrackerManager()
         
-        # Initialize clustering manager
-        print("Initializing clustering manager...")
-        self.clustering_manager = ClusteringManager()
+        # Initialize clustering manager (only needed for team assignment)
+        if enable_team_assignment:
+            print("Initializing clustering manager...")
+            self.clustering_manager = ClusteringManager()
+        else:
+            print("Team assignment disabled, skipping clustering manager...")
         
         # Initialize annotator manager
         print("Initializing annotators...")
@@ -79,8 +86,9 @@ class TrackingPipeline:
         """
         print("Collecting player crops for training...")
         
-        # Get video frames
-        frame_generator = sv.get_video_frames_generator(video_path, stride=12, end=120*24)
+        # Get video frames (clamp end so short clips don't raise "Requested frames are outbound")
+        total_frames = sv.VideoInfo.from_video_path(video_path).total_frames
+        frame_generator = sv.get_video_frames_generator(video_path, stride=12, end=min(120*24, total_frames))
         
         # Extract player crops
         crops = []
@@ -192,10 +200,11 @@ class TrackingPipeline:
             tracks['player'][index] = {-1: [None]*4}
             tracks['player_classids'][index] = {-1: None}
         
-        # Store ball tracks (single detection per frame)
+        # Store ball tracks (single detection per frame: keep the most confident one)
         if len(ball_detections.xyxy) > 0:
-            for bbox in ball_detections.xyxy:
-                tracks['ball'][index] = [bbox[0], bbox[1], bbox[2], bbox[3]]
+            best = int(np.argmax(ball_detections.confidence)) if ball_detections.confidence is not None else 0
+            bbox = ball_detections.xyxy[best]
+            tracks['ball'][index] = [bbox[0], bbox[1], bbox[2], bbox[3]]
         else:
             tracks['ball'][index] = [None]*4
         
@@ -210,16 +219,17 @@ class TrackingPipeline:
     
         return tracks
 
-    def get_tracks(self, frames):
+    def get_tracks(self, frames, enable_team_assignment: bool = True):
         """
         Process video frames and extract tracks for all objects.
-        
+
         This method processes each frame through detection and tracking pipelines,
         then converts the results to a structured track format for storage.
-        
+
         Args:
             frames: List of video frames to process
-            
+            enable_team_assignment: Whether to assign team class IDs to players
+
         Returns:
             Dictionary containing tracks with structure:
             {
@@ -244,9 +254,9 @@ class TrackingPipeline:
             player_detections = self.tracking_callback(player_detections)
             
             # Team assignment (clustering callback)
-            if player_detections is not None:
+            if enable_team_assignment and player_detections is not None:
                 player_detections, _ = self.clustering_callback(frame, player_detections)
-            
+
             # Convert detections to structured track format
             tracks = self.convert_detection_to_tracks(player_detections, ball_detections, referee_detections, tracks, index)
         
@@ -279,7 +289,7 @@ class TrackingPipeline:
                 player_classids = None
             if -1 in referee_tracks:
                 referee_tracks = None
-            if (not all(ball_tracks)) or np.isnan(ball_tracks).all():
+            if ball_tracks is None or np.isnan(np.asarray(ball_tracks, dtype=float)).any():
                 ball_tracks = None
             
             # Convert to detections with stored class IDs
@@ -295,54 +305,56 @@ class TrackingPipeline:
         
         return annotated_frames
     
-    def track_in_video(self, video_path: str, output_path: str, frame_count: int = -1):
-        """Analyze a complete video with tracking and team assignment.
-        
+    def track_in_video(self, video_path: str, output_path: str, frame_count: int = -1,
+                       enable_team_assignment: bool = True):
+        """Analyze a complete video with tracking and (optionally) team assignment.
+
         Args:
             video_path: Path to input video
             output_path: Path to save tracked video
             frame_count: Number of frames to process (-1 for all frames)
-            train_models: Whether to train team assignment models from the video
+            enable_team_assignment: Whether to train team assignment models and assign teams to players
         """
-        self.initialize_models()
-        
+        self.initialize_models(enable_team_assignment)
+
         # Train team assignment models
-        print("Training team assignment models...")
-        self.train_team_assignment_models(video_path)
-        
+        if enable_team_assignment:
+            self.train_team_assignment_models(video_path)
+
         print("Reading video frames...")
         frames = self.processing_pipeline.read_video_frames(video_path, frame_count)
-        
+
         print("Extracting tracks from video...")
-        tracks = self.get_tracks(frames)
+        tracks = self.get_tracks(frames, enable_team_assignment)
         
         print("Interpolating ball tracks...")
         tracks = self.processing_pipeline.interpolate_ball_tracks(tracks)
-        
-        print("Annotating frames with tracking results...")
+
         annotated_frames = self.annotate_frames(frames, tracks)
         
         print("Writing tracked video...")
-        self.processing_pipeline.write_video_output(annotated_frames, output_path)
+        fps = self.processing_pipeline.get_video_fps(video_path)
+        self.processing_pipeline.write_video_output(annotated_frames, output_path, fps=fps)
         
         print(f"Tracking complete! Output saved to: {output_path}")
         return tracks
     
-    def track_realtime(self, video_path: str, display_metadata: bool = True):
+    def track_realtime(self, video_path: str, display_metadata: bool = True,
+                       enable_team_assignment: bool = True):
         """Run real-time tracking analysis on a video stream.
-        
+
         Args:
             video_path: Path to input video or camera index (0 for webcam)
-            train_models: Whether to train team assignment models first
             display_metadata: Whether to display tracking metadata
+            enable_team_assignment: Whether to train team assignment models and assign teams to players
         """
         import cv2
-        
-        self.initialize_models()
-        
+
+        self.initialize_models(enable_team_assignment)
+
         # Train team assignment models
-        print("Training team assignment models...")
-        self.train_team_assignment_models(video_path)
+        if enable_team_assignment:
+            self.train_team_assignment_models(video_path)
         
         print("Opening video stream...")
         cap = cv2.VideoCapture(video_path)
@@ -366,8 +378,8 @@ class TrackingPipeline:
             # Tracking
             player_detections = self.tracking_callback(player_detections)
             
-            # Team assignment (if models are trained)
-            if player_detections is not None:
+            # Team assignment (if enabled)
+            if enable_team_assignment and player_detections is not None:
                 player_detections, _ = self.clustering_callback(frame, player_detections)
             
             # Annotate frame
@@ -412,8 +424,8 @@ if __name__ == "__main__":
     # Choose analysis mode (uncomment desired option)
     
     # Option 1: Video tracking analysis (saves to file)
-    # output_path = test_video.replace('.mp4', '_tracked.mp4')
-    # pipeline.track_in_video(test_video, output_path, frame_count=300, train_models=True)
-    
+    output_path = pipeline.processing_pipeline.generate_output_path(test_video, '_tracked')
+    pipeline.track_in_video(test_video, output_path, frame_count=300, enable_team_assignment=True)
+
     # Option 2: Real-time tracking analysis
-    pipeline.track_realtime(test_video, display_metadata=True)
+    # pipeline.track_realtime(test_video, display_metadata=True, enable_team_assignment=True)

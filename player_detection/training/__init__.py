@@ -10,15 +10,13 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.append(str(PROJECT_DIR))
 
 from player_detection.training.config import TrainingConfig, get_default_config, create_custom_config
-from player_detection.training.trainer import YOLOTrainer, quick_train, quick_validate
+from player_detection.training.trainer import YOLOTrainer
 
 __all__ = [
     'TrainingConfig',
-    'get_default_config', 
+    'get_default_config',
     'create_custom_config',
     'YOLOTrainer',
-    'quick_train',
-    'quick_validate'
 ]
 
 __version__ = '1.0.0'

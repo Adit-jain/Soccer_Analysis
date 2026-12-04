@@ -9,7 +9,7 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent.parent
 sys.path.append(str(PROJECT_DIR))
 
 from ultralytics import YOLO
-from .config import TrainingConfig, get_default_config
+from player_detection.training.config import TrainingConfig, get_default_config
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
